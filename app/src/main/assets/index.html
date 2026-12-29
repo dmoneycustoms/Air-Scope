@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AirScope 10 — Field Lab</title>
+<style>
+:root{--bg:#04060a;--ln:#1c2738;--tx:#e2e9f5;--mu:#7a889c;--cy:#3ee6d1;--am:#ffb84d;--rd:#ff5c5c;--gr:#4ade80;--vi:#a78bfa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif}
+#app{max-width:960px;margin:0 auto;padding:12px}
+h1{font-size:15px;font-weight:650;margin:4px 0 10px}
+.stage{position:relative;border:1px solid var(--ln);border-radius:16px;overflow:hidden;background:#02040a;margin-bottom:12px;touch-action:none}
+#out{display:block;width:100%;height:auto;aspect-ratio:4/3;background:#02040a}
+#wf{display:none;width:100%;height:auto;aspect-ratio:400/120;background:#02040a;border-top:1px solid var(--ln)}
+#wf.on{display:block}
+#hud{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+.tag{font-size:10px;letter-spacing:.07em;text-transform:uppercase;font-weight:600;background:rgba(4,8,14,.8);border:1px solid var(--ln);padding:3px 9px;border-radius:999px;color:var(--mu)}
+.tag.live{color:var(--cy);border-color:rgba(62,230,209,.45)}
+.tag.warn{color:var(--am);border-color:rgba(255,184,77,.45)}
+.tag.violet{color:var(--vi);border-color:rgba(167,139,250,.5)}
+.panel{background:#0c1219;border:1px solid var(--ln);border-radius:16px;padding:14px}
+.row{display:flex;align-items:center;gap:10px;margin-bottom:11px}
+.row label{font-size:12px;color:var(--mu);min-width:76px;flex-shrink:0}
+select{flex:1;min-width:0;background:#070b12;border:1px solid var(--ln);color:var(--tx);border-radius:9px;padding:8px 10px;font:inherit;font-size:13px}
+input[type=range]{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:22px;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:3px;background:linear-gradient(90deg,var(--cy),rgba(62,230,209,.2))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--cy);margin-top:-6px}
+.val{font:11px ui-monospace,Menlo,monospace;color:var(--mu);min-width:48px;text-align:right}
+.btns{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+.btns.three{grid-template-columns:repeat(3,1fr)}
+.btn{border:1px solid var(--ln);background:#101927;color:var(--tx);border-radius:10px;padding:9px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;text-align:center}
+.btn:hover{border-color:rgba(62,230,209,.4)}
+.btn.primary{background:#123f3a;border-color:rgba(62,230,209,.55);color:#c8fff7}
+.btn.on{background:rgba(255,184,77,.16);border-color:rgba(255,184,77,.55);color:var(--am)}
+.btn.violet.on{background:rgba(167,139,250,.16);border-color:rgba(167,139,250,.55);color:var(--vi)}
+.audio{display:none;padding:8px 0;border-top:1px dashed var(--ln);border-bottom:1px dashed var(--ln);margin:6px 0}
+.audio.on{display:block}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:#111927;border:1px solid var(--ln);border-radius:10px;padding:8px 10px;border-left:2px solid var(--cy)}
+.stat.good{border-left-color:var(--gr)}
+.stat.warn{border-left-color:var(--am)}
+.stat.bad{border-left-color:var(--rd)}
+.stat .k{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.stat .v{font:16px ui-monospace,Menlo,monospace;margin-top:2px}
+.stat .v small{font-size:10px;color:var(--mu);margin-left:2px}
+#status{font-size:12px;margin-top:10px;min-height:1.2em;color:var(--mu)}
+#status.good{color:var(--gr)}
+#status.warn{color:var(--am)}
+#status.bad{color:var(--rd)}
+#log{margin-top:10px;padding:8px;border-radius:9px;background:#060a10;border:1px solid var(--ln);font:10.5px/1.6 ui-monospace,Menlo,monospace;color:var(--mu);white-space:pre-wrap;max-height:120px;overflow:auto;display:none}
+#log.on{display:block}
+#video{position:fixed;left:-9999px;width:1px;height:1px;opacity:0}
+body.light{background:#fff}
+body.light #app{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>AirScope 10 — camera field lab</h1>
+  <div class="stage">
+    <canvas id="out"></canvas>
+    <canvas id="wf"></canvas>
+    <div id="hud">
+      <span class="tag" id="tagMode">idle</span>
+      <span class="tag" id="tagFps">—</span>
+      <span class="tag" id="tagZoom">no zoom</span>
+      <span class="tag" id="tagTorch">torch off</span>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="row">
+      <label for="mode">Mode</label>
+      <select id="mode">
+        <option value="live">Live — full colour feed</option>
+        <option value="thermal" selected>False colour — brightness (not heat)</option>
+        <option value="shadow">Shadowgraph — brightness change</option>
+        <option value="bos">BOS v2 — background distortion</option>
+        <option value="rs">Row flicker — line brightness change</option>
+        <option value="particles">Particles — bright specks</option>
+        <option value="audio">Audio-scope — phase-locked tone</option>
+      </select>
+    </div>
+    <div class="row" id="bosRefRow" style="display:none">
+      <label for="bosRef">BOS reference</label>
+      <select id="bosRef"><option value="frozen">Frozen reference</option><option value="slow" selected>Slow adaptive</option><option value="adaptive">Adaptive</option></select>
+    </div>
+    <div class="row" id="bosConfRow" style="display:none">
+      <label for="bosConf">Min confidence</label>
+      <input id="bosConf" type="range" min="5" max="90" value="28">
+      <span class="val" id="bosConfVal">28%</span>
+    </div>
+    <div class="row">
+      <label for="res">Resolution</label>
+      <select id="res">
+        <option value="320">320 × 240</option>
+        <option value="480" selected>480 × 360</option>
+        <option value="640">640 × 480</option>
+      </select>
+    </div>
+    <div class="row">
+      <label for="gain">Gain</label>
+      <input id="gain" type="range" min="1" max="80" value="18">
+      <span class="val" id="gainVal">18×</span>
+    </div>
+    <div class="row">
+      <label for="thr">Threshold</label>
+      <input id="thr" type="range" min="0" max="100" value="50">
+      <span class="val" id="thrVal">50</span>
+    </div>
+    <div class="audio" id="audioCtl">
+      <div class="row">
+        <label for="toneF">Tone</label>
+        <input id="toneF" type="range" min="40" max="2000" step="10" value="440">
+        <span class="val" id="toneFVal">440 Hz</span>
+      </div>
+      <div class="row">
+        <label for="toneV">Volume</label>
+        <input id="toneV" type="range" min="0" max="100" value="35">
+        <span class="val" id="toneVVal">35%</span>
+      </div>
+    </div>
+    <div class="btns">
+      <button id="startBtn" class="btn primary">Start camera</button>
+      <button id="flipBtn" class="btn">Flip camera</button>
+      <button id="torchBtn" class="btn">Torch</button>
+      <button id="lockBtn" class="btn">Lock camera</button>
+      <button id="autoBtn" class="btn">Auto-gain</button>
+      <button id="calBtn" class="btn">Calibrate</button>
+      <button id="resetBtn" class="btn">Reset ref</button>
+      <button id="zoomBtn" class="btn">Clear zoom</button>
+      <button id="snapBtn" class="btn">Snapshot</button>
+      <button id="recBtn" class="btn">Record</button>
+      <button id="wakeBtn" class="btn">Awake</button>
+      <button id="fsBtn" class="btn">Fullscreen</button>
+    </div>
+    <div class="btns three">
+      <button id="lightBtn" class="btn">Screen light</button>
+      <button id="toneBtn" class="btn violet">Play tone</button>
+      <button id="diagBtn" class="btn">Diagnostics</button>
+      <button id="csvBtn" class="btn">Log CSV</button>
+      <button id="natBtn" class="btn">Pro camera</button>
+    </div>
+    <div class="stats">
+      <div class="stat" id="stD"><div class="k">Peak</div><div class="v" id="sD">—</div></div>
+      <div class="stat" id="stA"><div class="k">Active</div><div class="v" id="sA">—</div></div>
+      <div class="stat" id="stS"><div class="k">Signal</div><div class="v" id="sS">—</div></div>
+      <div class="stat" id="stN"><div class="k">Baseline</div><div class="v" id="sN">—</div></div>
+    </div>
+    <div id="motion" style="font-size:12px;margin-top:10px;color:var(--mu)">Phone motion: no sensor data</div>
+    <div id="status">Tap Start camera.</div>
+    <div id="log"></div>
+  </div>
+</div>
+<video id="video" playsinline muted autoplay></video>
+<script>
+"use strict";
+(function(){
+var $=function(i){return document.getElementById(i)};
+var video=$('video'),out=$('out'),octx=out.getContext('2d');
+var proc=document.createElement('canvas'),pctx=proc.getContext('2d',{willReadFrequently:true});
+var wf=$('wf'),wctx=wf.getContext('2d');wf.width=400;wf.height=120;
+var modeEl=$('mode'),resEl=$('res'),gainEl=$('gain'),thrEl=$('thr'),gainVal=$('gainVal'),thrVal=$('thrVal');
+var bosRefEl=$('bosRef'),bosConfEl=$('bosConf'),bosConfVal=$('bosConfVal'),bosRefRow=$('bosRefRow'),bosConfRow=$('bosConfRow');
+var audioCtl=$('audioCtl'),toneF=$('toneF'),toneV=$('toneV'),toneFVal=$('toneFVal'),toneVVal=$('toneVVal');
+var startBtn=$('startBtn'),flipBtn=$('flipBtn'),torchBtn=$('torchBtn'),lockBtn=$('lockBtn'),autoBtn=$('autoBtn');
+var calBtn=$('calBtn'),resetBtn=$('resetBtn'),zoomBtn=$('zoomBtn'),snapBtn=$('snapBtn'),recBtn=$('recBtn');
+var wakeBtn=$('wakeBtn'),fsBtn=$('fsBtn'),lightBtn=$('lightBtn'),toneBtn=$('toneBtn'),diagBtn=$('diagBtn');
+var tagMode=$('tagMode'),tagFps=$('tagFps'),tagZoom=$('tagZoom'),tagTorch=$('tagTorch');
+var statusEl=$('status'),logEl=$('log');
+var sD=$('sD'),sA=$('sA'),sS=$('sS'),sN=$('sN'),stD=$('stD'),stA=$('stA'),stS=$('stS'),stN=$('stN');
+
+function log(s){logEl.textContent+=s+'\n'}
+window.addEventListener('error',function(e){log('ERR '+(e.message||e))});
+window.addEventListener('unhandledrejection',function(e){log('REJ '+((e.reason&&e.reason.message)||e.reason))});
+
+var W=480,H=360,N=W*H;
+var im=null,cur=null,bg=null,ref=null,prev=null;
+var flowX=null,flowY=null,flowMag=null,flowConf=null,flowPersist=null,flowPrevX=null,flowPrevY=null,BW=1,BH=1,BS=16,SR=2,offs=null;
+var bosFrame=0,bosGlobalX=0,bosGlobalY=0,bosMeanConf=0,bosPersistent=0;
+var rows=null,rowBase=null,rowDev=null;
+var binAcc=null,binCount=null,NB=8,MAXA=45;
+var bgReady=false,refReady=false,rowReady=false;
+var stream=null,running=false,facing='environment';
+var torchOn=false,locked=false,autoGain=false;
+var gain=18,thr=50,roi=null,noise=1,peakEnv=1,ampEnv=1;
+var lastT=0,fc=0,fpsT=0;
+var actx=null,osc=null,og=null,toneOn=false,thz=440,tvol=35,t0=0;
+var lockedList='',saveQueue=Promise.resolve(),frameVar=0,starting=false,awake=true;
+var wake=null,recorder=null,recChunks=[],light=false;
+
+function clamp(v,a,b){return v<a?a:v>b?b:v}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function say(m,c){statusEl.textContent=m||'';statusEl.className=c||''}
+function stat(v,k,h,c){v.innerHTML=h;k.className='stat'+(c?' '+c:'')}
+
+function alloc(){
+  N=W*H;
+  cur=new Float32Array(N);bg=new Float32Array(N);ref=new Float32Array(N);prev=new Float32Array(N);
+  im=octx.createImageData(W,H);
+  BW=Math.ceil(W/BS);BH=Math.ceil(H/BS);
+  flowX=new Float32Array(BW*BH);flowY=new Float32Array(BW*BH);flowMag=new Float32Array(BW*BH);flowConf=new Float32Array(BW*BH);flowPersist=new Float32Array(BW*BH);flowPrevX=new Float32Array(BW*BH);flowPrevY=new Float32Array(BW*BH);bosFrame=0;
+  SR=W>=480?2:3;
+  var step=W>=480?3:2;offs=[];
+  for(var y=0;y<BS;y+=step)for(var x=0;x<BS;x+=step)offs.push(x,y);
+  rows=new Float32Array(H);rowBase=new Float32Array(H);rowDev=new Float32Array(H);
+  binAcc=new Float32Array(NB*N);binCount=new Int32Array(NB);
+  bgReady=false;refReady=false;rowReady=false;peakEnv=1;ampEnv=1;noise=1;
+}
+function setRes(w){W=w;H=Math.round(w*0.75);out.width=W;out.height=H;proc.width=W;proc.height=H;alloc()}
+
+function resetCamButtons(){
+  torchOn=false;torchBtn.classList.remove('on');tagTorch.textContent='torch off';tagTorch.className='tag';
+  locked=false;lockedList='';lockBtn.classList.remove('on');
+}
+async function startCam(){
+  if(starting)return;
+  starting=true;
+  try{await openCam()}finally{starting=false}
+}
+async function openCam(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    say('No camera API. Serve this over https:// or localhost, not file://.','bad');return;
+  }
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  resetCamButtons();say('Requesting camera…');
+  try{
+    var wantRear=facing==='environment';
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:wantRear?{exact:'environment'}:'user',width:{ideal:1280},height:{ideal:960}},
+        audio:false
+      });
+    }catch(err){
+      if(err.name!=='OverconstrainedError')throw err;
+      stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280}},audio:false});
+      var devs=await navigator.mediaDevices.enumerateDevices();
+      var cams=devs.filter(function(d){return d.kind==='videoinput'});
+      var pick=wantRear
+        ? cams.find(function(d){return /back|rear|environment/i.test(d.label)})
+        : cams.find(function(d){return /front|user|face/i.test(d.label)});
+      if(pick){
+        stream.getTracks().forEach(function(t){t.stop()});
+        stream=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:pick.deviceId}},audio:false});
+      }
+    }
+    video.srcObject=stream;
+    await video.play();
+    running=true;bgReady=false;refReady=false;rowReady=false;binCount.fill(0);
+    var tr=stream.getVideoTracks()[0],st={};
+    try{st=tr.getSettings?tr.getSettings():{}}catch(e){}
+    log('cam: '+tr.label+' '+st.width+'x'+st.height+' facing '+(st.facingMode||'?'));
+    say('Camera live — '+(st.facingMode||'camera')+'.','good');
+    tagMode.textContent=modeEl.value;tagMode.className='tag live';
+    startBtn.textContent='Stop';startBtn.classList.remove('primary');
+  }catch(e){
+    var m='Camera failed: '+e.name+' — '+e.message;
+    if(e.name==='NotAllowedError')m='Permission denied. Allow camera, then retry.';
+    if(e.name==='NotReadableError')m='Camera busy — close other camera apps.';
+    say(m,'bad');log(m);
+  }
+}
+function stopCam(){
+  stopLog();running=false;resetCamButtons();
+  if(recorder){try{recorder.stop()}catch(e){}recorder=null;recBtn.textContent='Record';recBtn.classList.remove('on')}
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  startBtn.textContent='Start camera';startBtn.classList.add('primary');
+  tagMode.textContent='idle';tagMode.className='tag';say('Camera stopped.');
+}
+startBtn.addEventListener('click',function(){running?stopCam():startCam()});
+flipBtn.addEventListener('click',async function(){
+  facing=facing==='environment'?'user':'environment';
+  if(running)await startCam();else say('Switched to '+facing+' camera.');
+});
+
+torchBtn.addEventListener('click',async function(){
+  if(!stream){say('Start the camera first.','bad');return}
+  var tr=stream.getVideoTracks()[0],st={};
+  try{st=tr.getSettings?tr.getSettings():{}}catch(e){}
+  var f=st.facingMode||facing;
+  if(f==='user'||f==='face'){
+    say('Front camera has no flash — switching to rear…');
+    facing='environment';await startCam();await sleep(600);
+    if(!stream){say('Could not switch to rear camera.','bad');return}
+    tr=stream.getVideoTracks()[0];
+  }
+  if(torchOn){
+    try{await tr.applyConstraints({advanced:[{torch:false}]})}catch(e){}
+    torchOn=false;torchBtn.classList.remove('on');
+    tagTorch.textContent='torch off';tagTorch.className='tag';say('Torch off.');return;
+  }
+  var caps={};try{caps=tr.getCapabilities?tr.getCapabilities():{}}catch(e){}
+  log('caps.torch='+JSON.stringify(caps.torch));
+  var tries=[
+    {advanced:[{torch:true}]},
+    {advanced:[{torch:true,fillLightMode:'flash'}]},
+    {advanced:[{torch:true,fillLightMode:'torch'}]},
+    {torch:true}
+  ];
+  for(var i=0;i<tries.length;i++){
+    try{
+      await tr.applyConstraints(tries[i]);
+      torchOn=true;torchBtn.classList.add('on');
+      tagTorch.textContent='torch on';tagTorch.className='tag warn';
+      say('Torch on.','good');return;
+    }catch(e){log('torch try '+i+': '+e.message)}
+  }
+  say('Torch rejected by this browser. Use Screen light instead.','warn');
+});
+
+lightBtn.addEventListener('click',function(){
+  light=!light;document.body.classList.toggle('light',light);lightBtn.classList.toggle('on',light);
+  if(light)say('Screen light on. Tap anywhere to return.','good');
+});
+document.addEventListener('click',function(e){
+  if(light&&e.target.tagName!=='BUTTON'){
+    light=false;document.body.classList.remove('light');lightBtn.classList.remove('on');
+  }
+});
+
+lockBtn.addEventListener('click',async function(){
+  if(!stream){say('Start the camera first.','bad');return}
+  var tr=stream.getVideoTracks()[0],caps={},want=locked?'continuous':'manual',done=[];
+  try{caps=tr.getCapabilities()}catch(e){}
+  var keys=['exposureMode','focusMode','whiteBalanceMode'];
+  for(var i=0;i<keys.length;i++){
+    if(!caps[keys[i]]||caps[keys[i]].indexOf(want)<0)continue;
+    var c={};c[keys[i]]=want;
+    try{await tr.applyConstraints({advanced:[c]});done.push(keys[i].replace('Mode',''))}catch(e){log(keys[i]+': '+e.message)}
+  }
+  locked=!locked&&done.length>0;lockedList=locked?done.join('+'):'';
+  lockBtn.classList.toggle('on',locked);
+  bgReady=false;refReady=false;rowReady=false;resetPhase();
+  if(done.length)say((locked?'Locked: ':'Auto: ')+done.join(', ')+'.','good');
+  else say('Camera lock unsupported here. Keep lighting steady.','warn');
+});
+
+function applyTone(){
+  thz=+toneF.value;
+  if(modeEl.value==='audio')thz=30*(Math.round(thz/30-0.125)+0.125);
+  toneFVal.textContent=(Math.round(thz*10)/10)+' Hz';
+  if(osc&&actx)osc.frequency.setTargetAtTime(thz,actx.currentTime,0.02);
+}
+function resetPhase(){if(binCount)binCount.fill(0);if(binAcc)binAcc.fill(0);ampEnv=1;if(actx)t0=actx.currentTime}
+toneF.addEventListener('input',function(){
+  applyTone();resetPhase();
+});
+toneV.addEventListener('input',function(){
+  tvol=+toneV.value;toneVVal.textContent=tvol+'%';
+  if(og&&actx)og.gain.setTargetAtTime(tvol/100*0.14,actx.currentTime,0.03);
+});
+toneBtn.addEventListener('click',async function(){
+  if(toneOn){
+    if(osc){try{osc.stop()}catch(e){}}
+    osc=null;og=null;toneOn=false;
+    toneBtn.textContent='Play tone';toneBtn.classList.remove('on');return;
+  }
+  try{
+    if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==='suspended')await actx.resume();
+    osc=actx.createOscillator();osc.type='sine';osc.frequency.value=thz;
+    og=actx.createGain();og.gain.value=tvol/100*0.14;
+    osc.connect(og);og.connect(actx.destination);osc.start();t0=actx.currentTime;
+    toneOn=true;resetPhase();
+    toneBtn.textContent='Stop tone';toneBtn.classList.add('on');
+  }catch(e){say('Audio failed: '+e.message,'bad')}
+});
+
+modeEl.addEventListener('change',function(){
+  applyTone();
+  bgReady=false;refReady=false;rowReady=false;resetPhase();
+  audioCtl.classList.toggle('on',modeEl.value==='rs'||modeEl.value==='audio');
+  bosRefRow.style.display=modeEl.value==='bos'?'flex':'none';bosConfRow.style.display=modeEl.value==='bos'?'flex':'none';
+  wf.classList.toggle('on',modeEl.value==='rs');
+  if(running){tagMode.textContent=modeEl.value;tagMode.className='tag live'}
+});
+resEl.addEventListener('change',function(){setRes(+resEl.value)});
+bosConfEl.addEventListener('input',function(){bosConfVal.textContent=bosConfEl.value+'%'});
+bosRefEl.addEventListener('change',function(){refReady=false;flowPersist.fill(0);say('BOS reference mode: '+bosRefEl.options[bosRefEl.selectedIndex].text+'. Resetting reference.','good')});
+gainEl.addEventListener('input',function(){
+  gain=+gainEl.value;gainVal.textContent=gain+'×';
+  if(autoGain){autoGain=false;autoBtn.classList.remove('on')}
+});
+thrEl.addEventListener('input',function(){thr=+thrEl.value;thrVal.textContent=thr});
+autoBtn.addEventListener('click',function(){
+  autoGain=!autoGain;autoBtn.classList.toggle('on',autoGain);if(autoGain)peakEnv=0.5;
+});
+resetBtn.addEventListener('click',function(){
+  bgReady=false;refReady=false;rowReady=false;resetPhase();say('Reference reset.');
+});
+zoomBtn.addEventListener('click',function(){
+  roi=null;tagZoom.textContent='no zoom';tagZoom.className='tag';
+  bgReady=false;refReady=false;rowReady=false;resetPhase();
+});
+calBtn.addEventListener('click',function(){
+  var s=0,i;
+  if(modeEl.value==='shadow'&&bg){for(i=0;i<N;i++)s+=Math.abs(cur[i]-bg[i])}
+  else{s=frameVar*N}
+  noise=Math.max(s/N,0.01);
+  say('Baseline variation: '+noise.toFixed(2)+' luminance units. This is a relative camera baseline, not a physical-flow threshold.','good');
+});
+
+var drag=null;
+function nm(ev){
+  var r=out.getBoundingClientRect();
+  return{x:clamp((ev.clientX-r.left)/r.width,0,1),y:clamp((ev.clientY-r.top)/r.height,0,1)};
+}
+out.addEventListener('pointerdown',function(ev){
+  if(!running)return;
+  try{out.setPointerCapture(ev.pointerId)}catch(e){}
+  drag=nm(ev);
+});
+out.addEventListener('pointerup',function(ev){
+  if(!drag)return;
+  var p=nm(ev);
+  var x0=Math.min(drag.x,p.x),y0=Math.min(drag.y,p.y);
+  var w0=Math.abs(p.x-drag.x),h0=Math.abs(p.y-drag.y);
+  drag=null;
+  if(w0<0.06||h0<0.06)return;
+  var side=Math.min(1,Math.max(w0,h0));
+  var zx=clamp(x0+w0/2-side/2,0,1-side),zy=clamp(y0+h0/2-side/2,0,1-side);
+  var base=roi||{x:0,y:0,w:1,h:1};
+  var nw=Math.max(base.w*side,0.1);
+  roi={x:clamp(base.x+zx*base.w,0,1-nw),y:clamp(base.y+zy*base.h,0,1-nw),w:nw,h:nw};
+  tagZoom.textContent='zoom '+(1/roi.w).toFixed(1)+'×';tagZoom.className='tag live';
+  bgReady=false;refReady=false;rowReady=false;resetPhase();
+  say('Zoom active.');
+});
+out.addEventListener('pointercancel',function(){drag=null});
+
+function drawVideo(ctx){
+  var vw=video.videoWidth,vh=video.videoHeight;
+  if(!vw||!vh)return;
+  var ta=W/H,sa=vw/vh,sx=0,sy=0,sw=vw,sh=vh;
+  if(sa>ta){sw=vh*ta;sx=(vw-sw)/2}else{sh=vw/ta;sy=(vh-sh)/2}
+  if(roi){
+    var rx=sx+roi.x*sw,ry=sy+roi.y*sh,rw=roi.w*sw,rh=roi.h*sh,ra=rw/rh;
+    if(ra>ta){var nh=rw/ta;ry-=(nh-rh)/2;rh=nh}else{var nw=rh*ta;rx-=(nw-rw)/2;rw=nw}
+    sx=Math.max(0,rx);sy=Math.max(0,ry);
+    if(sx+rw>vw)rw=vw-sx;
+    if(sy+rh>vh)rh=vh-sy;
+    sw=rw;sh=rh;
+  }
+  ctx.drawImage(video,sx,sy,sw,sh,0,0,W,H);
+}
+
+function lumaStats(){
+  var i,mean=0;
+  for(i=0;i<N;i++)mean+=cur[i];
+  mean/=N;
+  var v=0;
+  for(i=0;i<N;i++){var d=cur[i]-mean;v+=d*d}
+  return{mean:mean,sd:Math.sqrt(v/N)};
+}
+
+var HB=[[4,4,14],[92,0,148],[212,28,24],[255,156,20],[255,252,226]];
+function heatRGB(v){
+  v=clamp(v,0,1)*4;
+  var i=Math.floor(v);if(i>3)i=3;
+  var f=v-i,a=HB[i],b=HB[i+1];
+  return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];
+}
+
+function doLive(){
+  drawVideo(octx);
+  var s=lumaStats();
+  stat(sD,stD,s.mean.toFixed(1)+' <small>lum</small>','good');
+  stat(sA,stA,'live','');
+  stat(sS,stS,s.sd.toFixed(1)+' <small>σ</small>','');
+  stat(sN,stN,noise.toFixed(2)+' <small>lum</small>','');
+}
+
+function doThermal(){
+  var i,mn=1e9,mx=-1e9;
+  for(i=0;i<N;i++){var v=cur[i];if(v<mn)mn=v;if(v>mx)mx=v}
+  if(mx-mn<6){mn=0;mx=255}
+  var span=1/(mx-mn);
+  var sat=1+(thr/100)*1.8;
+  var d=im.data,hot=0;
+  for(i=0;i<N;i++){
+    var t=(cur[i]-mn)*span;
+    t=clamp((t-0.5)*sat+0.5,0,1);
+    var c=heatRGB(t),o=i*4;
+    d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255;
+    if(t>0.86)hot++;
+  }
+  octx.putImageData(im,0,0);
+  var s=lumaStats();
+  stat(sD,stD,mx.toFixed(0)+' <small>max</small>','good');
+  stat(sA,stA,(hot/N*100).toFixed(1)+' <small>% hot</small>',hot>0?'good':'');
+  stat(sS,stS,s.sd.toFixed(1)+' <small>σ</small>','');
+  stat(sN,stN,mn.toFixed(0)+' <small>min</small>','');
+}
+
+function doShadow(){
+  if(!bgReady){bg.set(cur);bgReady=true}
+  var a=0.022,d=im.data,sum=0,peak=0,i;
+  for(i=0;i<N;i++){
+    bg[i]+=(cur[i]-bg[i])*a;
+    var ad=Math.abs(cur[i]-bg[i]);
+    sum+=ad;if(ad>peak)peak=ad;
+  }
+  if(autoGain)peakEnv=Math.max(peakEnv*0.992,peak,0.35);
+  var sc=autoGain?0.92/Math.max(peakEnv,0.35):gain/48;
+  for(i=0;i<N;i++){
+    var diff=(cur[i]-bg[i])*sc,m=clamp(Math.abs(diff),0,1),base=cur[i]*0.26,o=i*4;
+    if(diff>=0){d[o]=base+255*m;d[o+1]=base+175*m;d[o+2]=base+70*m}
+    else{d[o]=base+60*m;d[o+1]=base+195*m;d[o+2]=base+255*m}
+    d[o+3]=255;
+  }
+  octx.putImageData(im,0,0);
+  var mean=sum/N,snr=peak/Math.max(mean,0.01);
+  stat(sD,stD,peak.toFixed(1)+' <small>lum</small>',peak>6?'good':'');
+  stat(sA,stA,'—','');
+  stat(sS,stS,snr.toFixed(1)+' <small>×</small>',snr>4?'good':'');
+  stat(sN,stN,mean.toFixed(2)+' <small>lum</small>','');
+}
+
+function doBOS(){
+  if(!refReady){ref.set(cur);refReady=true;flowPersist.fill(0);flowPrevX.fill(0);flowPrevY.fill(0);bosFrame=0}
+  var refMode=bosRefEl.value,confFloor=(+bosConfEl.value)/100;
+  var side=2*SR+1,nOff=offs.length/2,peak=0,active=0,confSum=0,confN=0;
+  var scores=new Float32Array(side*side),candidateX=[],candidateY=[];
+  for(var by=0;by<BH;by++)for(var bx=0;bx<BW;bx++){
+    var px0=bx*BS,py0=by*BS,best=1e18,second=1e18,bdx=0,bdy=0,t;
+    scores.fill(1e18);var localMean=0,localSq=0,valid=0;
+    for(t=0;t<nOff;t++){
+      var tx=px0+offs[t*2],ty=py0+offs[t*2+1];if(tx>=W||ty>=H)continue;
+      var tv=ref[ty*W+tx];localMean+=tv;localSq+=tv*tv;valid++;
+    }
+    var texture=valid?Math.sqrt(Math.max(0,localSq/valid-Math.pow(localMean/valid,2))):0;
+    for(var dy=-SR;dy<=SR;dy++)for(var dx=-SR;dx<=SR;dx++){
+      var sad=0,n=0;
+      for(t=0;t<nOff;t++){
+        var x=px0+offs[t*2],y=py0+offs[t*2+1];if(x>=W||y>=H)continue;
+        var qx=x+dx,qy=y+dy;if(qx<0||qx>=W||qy<0||qy>=H)continue;
+        sad+=Math.abs(cur[y*W+x]-ref[qy*W+qx]);n++;
+      }
+      if(n<nOff*0.5)continue;
+      var sc=sad/n;scores[(dy+SR)*side+(dx+SR)]=sc;
+      if(sc<best){second=best;best=sc;bdx=dx;bdy=dy}else if(sc<second){second=sc}
+    }
+    var idx=by*BW+bx;
+    if(best>=1e17||second>=1e17){flowX[idx]=0;flowY[idx]=0;flowMag[idx]=0;flowConf[idx]=0;continue}
+    var uniqueness=clamp((second-best)/(second+0.001),0,1);
+    var textureScore=clamp(texture/10,0,1);
+    var confidence=texture>1.5?uniqueness*textureScore:0;
+    var at=function(dx2,dy2){if(dx2<-SR||dx2>SR||dy2<-SR||dy2>SR)return 1e18;return scores[(dy2+SR)*side+(dx2+SR)]};
+    var fx=bdx,fy=bdy,sL=at(bdx-1,bdy),sR=at(bdx+1,bdy);
+    if(sL<1e17&&sR<1e17){var den=sL-2*best+sR;if(Math.abs(den)>1e-9)fx=bdx+0.5*(sL-sR)/den}
+    var sU=at(bdx,bdy-1),sD2=at(bdx,bdy+1);
+    if(sU<1e17&&sD2<1e17){var den2=sU-2*best+sD2;if(Math.abs(den2)>1e-9)fy=bdy+0.5*(sU-sD2)/den2}
+    fx=clamp(fx,-SR,SR);fy=clamp(fy,-SR,SR);
+    flowConf[idx]=confidence;
+    if(confidence>=confFloor&&texture>1.5){candidateX.push(fx);candidateY.push(fy);confSum+=confidence;confN++}
+    else{fx=0;fy=0}
+    flowX[idx]=fx;flowY[idx]=fy;
+  }
+  // Robust median translation estimate suppresses whole-frame hand shake / camera drift.
+  function median(a){if(!a.length)return 0;a.sort(function(x,y){return x-y});return a[a.length>>1]}
+  bosGlobalX=median(candidateX);bosGlobalY=median(candidateY);bosMeanConf=confN?confSum/confN:0;
+  var d=im.data;
+  for(var i=0;i<N;i++){var g=cur[i]*0.24,o=i*4;d[o]=g*0.62;d[o+1]=g*0.84;d[o+2]=g*1.08;d[o+3]=255}
+  octx.putImageData(im,0,0);
+  var persistCount=0;
+  for(var by2=0;by2<BH;by2++)for(var bx2=0;bx2<BW;bx2++){
+    var id=by2*BW+bx2,rawX=flowX[id]-bosGlobalX,rawY=flowY[id]-bosGlobalY;
+    var mag=Math.sqrt(rawX*rawX+rawY*rawY),cf=flowConf[id];
+    if(cf<confFloor||mag<0.12){flowPersist[id]=Math.max(0,flowPersist[id]-1);flowX[id]=0;flowY[id]=0;flowMag[id]=0;continue}
+    // Temporal smoothing damps one-frame matching noise without erasing sustained structures.
+    rawX=flowPrevX[id]*0.58+rawX*0.42;rawY=flowPrevY[id]*0.58+rawY*0.42;
+    flowPrevX[id]=rawX;flowPrevY[id]=rawY;flowX[id]=rawX;flowY[id]=rawY;
+    mag=Math.sqrt(rawX*rawX+rawY*rawY);flowMag[id]=mag;
+    flowPersist[id]=Math.min(60,flowPersist[id]+1);if(flowPersist[id]>=3)persistCount++;
+    if(mag>peak)peak=mag;if(mag>0.18)active++;
+    var alpha=0.12+0.55*clamp(mag/1.5,0,1),green=Math.round(80+150*cf);
+    octx.fillStyle='rgba(255,'+green+',75,'+alpha.toFixed(2)+')';octx.fillRect(bx2*BS,by2*BS,BS,BS);
+    if((bx2+by2)%2===0){var cx=bx2*BS+BS/2,cy=by2*BS+BS/2;
+      octx.strokeStyle=cf>0.55?'rgba(190,255,239,.95)':'rgba(255,220,150,.8)';octx.lineWidth=1.2;
+      octx.beginPath();octx.moveTo(cx,cy);octx.lineTo(cx+rawX*BS*1.35,cy+rawY*BS*1.35);octx.stroke();
+    }
+  }
+  // Reference update is explicit and mode-dependent; frozen mode never learns the plume away.
+  var adapt=refMode==='adaptive'?0.035:(refMode==='slow'?0.003:0);
+  if(adapt>0)for(i=0;i<N;i++)ref[i]+=(cur[i]-ref[i])*adapt;
+  bosFrame++;bosPersistent=persistCount;
+  stat(sD,stD,peak.toFixed(2)+' <small>px*</small>',peak>0.5?'good':'');
+  stat(sA,stA,active+' <small>blocks</small>',active>3?'good':'');
+  stat(sS,stS,(bosMeanConf*100).toFixed(0)+' <small>% conf.</small>',bosMeanConf>0.45?'good':'warn');
+  stat(sN,stN,persistCount+' <small>persistent</small>',persistCount>2?'good':'');
+  if(bosFrame===1)log('BOS v2: block '+BS+'px; search ±'+SR+'px; confidence-gated; global translation compensation enabled.');
+}
+
+function doParticles(){
+  var i,mean=0;
+  for(i=0;i<N;i++)mean+=cur[i];
+  mean/=N;
+  var v=0;
+  for(i=0;i<N;i++){var dd=cur[i]-mean;v+=dd*dd}
+  var sd=Math.sqrt(v/N);
+  var kk=0.5+(thr/100)*3.5,cut=mean+kk*sd;
+  var d=im.data,cnt=0;
+  for(i=0;i<N;i++){
+    var c=cur[i],o=i*4;
+    if(c>cut){cnt++;d[o]=160;d[o+1]=255;d[o+2]=205}
+    else{var g=c*0.10;d[o]=g;d[o+1]=g*1.15;d[o+2]=g*1.6}
+    d[o+3]=255;
+  }
+  octx.putImageData(im,0,0);
+  stat(sD,stD,'—','');
+  stat(sA,stA,cnt+' <small>px</small>',cnt>5?'good':'');
+  stat(sS,stS,kk.toFixed(1)+' <small>σ</small>','');
+  stat(sN,stN,sd.toFixed(1)+' <small>σ</small>','');
+}
+
+function heatRow(v){
+  if(v<0.33){var t=v/0.33;return 'rgb(0,'+Math.round(t*120)+','+Math.round(t*200)+')'}
+  if(v<0.66){var t2=(v-0.33)/0.33;return 'rgb('+Math.round(t2*255)+','+Math.round(120+t2*70)+','+Math.round(200-t2*170)+')'}
+  var t3=(v-0.66)/0.34;
+  return 'rgb(255,'+Math.round(190+t3*65)+','+Math.round(30+t3*225)+')';
+}
+
+function doRS(){
+  var y,x;
+  for(y=0;y<H;y++){
+    var s=0,b=y*W;
+    for(x=0;x<W;x++)s+=cur[b+x];
+    rows[y]=s/W;
+  }
+  if(!rowReady){for(y=0;y<H;y++)rowBase[y]=rows[y];rowReady=true}
+  var peak=0;
+  for(y=0;y<H;y++){
+    rowBase[y]+=(rows[y]-rowBase[y])*0.02;
+    rowDev[y]=rows[y]-rowBase[y];
+    var ad=Math.abs(rowDev[y]);if(ad>peak)peak=ad;
+  }
+  if(autoGain)peakEnv=Math.max(peakEnv*0.99,peak,0.25);
+  var sc=autoGain?0.9/Math.max(peakEnv,0.25):gain/40;
+  var d=im.data;
+  for(y=0;y<H;y++){
+    var dd=clamp(rowDev[y]*sc,-1,1),a=Math.abs(dd),r,g,bl;
+    if(dd>=0){r=255*a;g=190*a;bl=88*a}else{r=62*a;g=202*a;bl=255*a}
+    var rb=y*W;
+    for(x=0;x<W;x++){
+      var i=rb+x,o=i*4,b0=cur[i]*0.20;
+      d[o]=b0+r;d[o+1]=b0+g;d[o+2]=b0+bl;d[o+3]=255;
+    }
+  }
+  octx.putImageData(im,0,0);
+  wctx.drawImage(wf,-1,0);
+  var colX=wf.width-1,denom=Math.max(peakEnv,0.25);
+  for(var wy=0;wy<wf.height;wy++){
+    var sy=Math.floor(wy/wf.height*H);
+    var vv=clamp(Math.abs(rowDev[sy])*(autoGain?0.9/denom:sc/2),0,1);
+    wctx.fillStyle=heatRow(vv);wctx.fillRect(colX,wy,1,1);
+  }
+  stat(sD,stD,peak.toFixed(2)+' <small>lum</small>',peak>1.2?'good':'');
+  stat(sA,stA,H+' <small>rows</small>','');
+  stat(sS,stS,(peak/Math.max(noise,0.01)).toFixed(1)+' <small>×</small>','');
+  stat(sN,stN,noise.toFixed(2)+' <small>lum</small>','');
+}
+
+function hsv(h,s,v){
+  var c=v*s,hp=(h%360)/60,x=c*(1-Math.abs((hp%2)-1)),r=0,g=0,b=0;
+  if(hp<1){r=c;g=x}else if(hp<2){r=x;g=c}else if(hp<3){g=c;b=x}
+  else if(hp<4){g=x;b=c}else if(hp<5){r=x;b=c}else{r=c;b=x}
+  var m=v-c;return[(r+m)*255,(g+m)*255,(b+m)*255];
+}
+
+function doAudio(){
+  var d=im.data,i;
+  if(!toneOn||!actx){
+    for(i=0;i<N;i++){var g=cur[i]*0.2,o=i*4;d[o]=g*0.6;d[o+1]=g*0.7;d[o+2]=g*0.9;d[o+3]=255}
+    octx.putImageData(im,0,0);
+    stat(sD,stD,'—','');stat(sA,stA,'—','');stat(sS,stS,'—','');stat(sN,stN,'—','');
+    return;
+  }
+  var t=actx.currentTime,ph=((t-t0)*thz)%1;
+  if(ph<0)ph+=1;
+  var b=Math.min(NB-1,Math.floor(ph*NB));
+  var nc=Math.min(binCount[b]+1,MAXA),al=1/nc,base=b*N;
+  for(i=0;i<N;i++)binAcc[base+i]+=(cur[i]-binAcc[base+i])*al;
+  binCount[b]=nc;
+  var ready=true;
+  for(var k=0;k<NB;k++){if(binCount[k]<6){ready=false;break}}
+  if(!ready){
+    for(i=0;i<N;i++){var g2=cur[i]*0.22,o2=i*4;d[o2]=g2*0.6;d[o2+1]=g2*0.7;d[o2+2]=g2*0.95;d[o2+3]=255}
+    octx.putImageData(im,0,0);
+    tagMode.textContent='accumulating';tagMode.className='tag violet';
+    stat(sD,stD,'…','');stat(sA,stA,'…','');stat(sS,stS,'…','');stat(sN,stN,'…','');
+    return;
+  }
+  var peakA=0,sumA=0;
+  for(i=0;i<N;i++){
+    var mn=1e9,mx=-1e9,mxb=0;
+    for(var k2=0;k2<NB;k2++){
+      var v2=binAcc[k2*N+i];
+      if(v2<mn)mn=v2;
+      if(v2>mx){mx=v2;mxb=k2}
+    }
+    var amp=mx-mn;
+    if(amp>peakA)peakA=amp;
+    sumA+=amp;
+    var a=clamp(amp/Math.max(ampEnv,0.3)*1.5,0,1);
+    var rgb=hsv((mxb/NB)*360,0.82,a);
+    var g3=cur[i]*0.10,o3=i*4;
+    d[o3]=rgb[0]*a+g3;d[o3+1]=rgb[1]*a+g3;d[o3+2]=rgb[2]*a+g3;d[o3+3]=255;
+  }
+  ampEnv=Math.max(ampEnv*0.995,peakA,0.3);
+  octx.putImageData(im,0,0);
+  var meanA=sumA/N;
+  stat(sD,stD,peakA.toFixed(2)+' <small>lum</small>',peakA>1.5?'good':'');
+  stat(sA,stA,NB+' <small>bins</small>','');
+  stat(sS,stS,(peakA/Math.max(meanA,0.01)).toFixed(1)+' <small>×</small>','');
+  stat(sN,stN,meanA.toFixed(2)+' <small>lum</small>','');
+}
+
+function dl(blob,name){
+  var nat=window.AirScopeNative;
+  if(!nat){
+    var u=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=u;a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(function(){a.remove();URL.revokeObjectURL(u)},1200);
+    say('Download started.','good');return;
+  }
+  saveQueue=saveQueue.then(async function(){
+    say('Saving…');
+    if(!nat.startSave(name,blob.type.split(';')[0]))throw new Error('could not open file');
+    for(var p=0;p<blob.size;p+=393216){
+      var url=await new Promise(function(res,rej){
+        var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=function(){rej(r.error)};
+        r.readAsDataURL(blob.slice(p,p+393216));
+      });
+      if(!nat.append(url.slice(url.lastIndexOf(',')+1)))throw new Error('write failed');
+    }
+    var where=nat.finishSave();
+    if(!where)throw new Error('could not publish file');
+    say('Saved to '+where,'good');
+  }).catch(function(e){say('Save failed: '+e.message,'bad')});
+}
+
+snapBtn.addEventListener('click',function(){
+  if(!running){say('Nothing to snapshot.','bad');return}
+  out.toBlob(function(b){if(b)dl(b,'airscope-'+modeEl.value+'-'+Date.now()+'.png')},'image/png');
+});
+
+recBtn.addEventListener('click',function(){
+  if(recorder){
+    try{recorder.stop()}catch(e){}
+    recorder=null;recBtn.textContent='Record';recBtn.classList.remove('on');return;
+  }
+  if(!running){say('Start the camera first.','bad');return}
+  if(typeof MediaRecorder==='undefined'||!out.captureStream){
+    say('Recording not supported here.','bad');return;
+  }
+  try{
+    var vs=out.captureStream(30);
+    var mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';
+    recorder=new MediaRecorder(vs,{mimeType:mime,videoBitsPerSecond:4000000});
+    recChunks=[];
+    recorder.ondataavailable=function(e){if(e.data&&e.data.size)recChunks.push(e.data)};
+    recorder.onstop=function(){
+      dl(new Blob(recChunks,{type:'video/webm'}),'airscope-'+modeEl.value+'-'+Date.now()+'.webm');
+      recChunks=[];
+    };
+    recorder.start();
+    recBtn.textContent='Stop rec';recBtn.classList.add('on');
+  }catch(e){say('Recording failed: '+e.message,'bad')}
+});
+
+if(window.AirScopeNative){wakeBtn.textContent='Awake ✓';wakeBtn.classList.add('on')}
+wakeBtn.addEventListener('click',async function(){
+  if(window.AirScopeNative){
+    awake=!awake;window.AirScopeNative.keepAwake(awake);
+    wakeBtn.textContent=awake?'Awake ✓':'Awake';wakeBtn.classList.toggle('on',awake);return;
+  }
+  if(wake){
+    try{await wake.release()}catch(e){}
+    wake=null;wakeBtn.textContent='Awake';wakeBtn.classList.remove('on');return;
+  }
+  if(!('wakeLock' in navigator)){say('Wake Lock unsupported.','bad');return}
+  try{
+    wake=await navigator.wakeLock.request('screen');
+    wake.addEventListener('release',function(){
+      wake=null;wakeBtn.textContent='Awake';wakeBtn.classList.remove('on');
+    });
+    wakeBtn.textContent='Awake ✓';wakeBtn.classList.add('on');
+  }catch(e){say('Wake Lock failed: '+e.message,'bad')}
+});
+
+var full=false;
+fsBtn.addEventListener('click',async function(){
+  if(window.AirScopeNative){full=!full;window.AirScopeNative.fullscreen(full);fsBtn.classList.toggle('on',full);return}
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  }catch(e){say('Fullscreen refused.','bad')}
+});
+
+diagBtn.addEventListener('click',function(){
+  logEl.classList.toggle('on');
+  if(!logEl.classList.contains('on'))return;
+  log('--- diag ---');
+  log('secure='+window.isSecureContext+' proto='+location.protocol);
+  if(!stream){log('no stream');return}
+  var tr=stream.getVideoTracks()[0],caps={},st={};
+  try{caps=tr.getCapabilities?tr.getCapabilities():{}}catch(e){}
+  try{st=tr.getSettings?tr.getSettings():{}}catch(e){}
+  log('facing='+(st.facingMode||'?')+' res='+st.width+'x'+st.height);
+  log('torch cap='+JSON.stringify(caps.torch));
+  log('caps='+Object.keys(caps).join(','));
+});
+
+window.airscopePause=function(){if(running)stopCam();if(toneOn)toneBtn.click()};
+
+// Phone motion from the accelerometer (the browser delivers at most about 60 Hz).
+var acc=[],grav=null,motionRms=null,motionHz=null,csv=null,lastRow=0,lastMotion=0;
+window.addEventListener('devicemotion',function(e){
+  var a=e.accelerationIncludingGravity;if(!a||a.x===null)return;
+  var v=[a.x,a.y,a.z];if(!grav)grav=v.slice();
+  for(var k=0;k<3;k++){grav[k]+=(v[k]-grav[k])*0.02;v[k]-=grav[k]}
+  acc.push({t:e.timeStamp,v:v});if(acc.length>128)acc.shift();
+});
+function analyseMotion(){
+  var n=acc.length;if(n<64)return;
+  var rate=(n-1)*1000/(acc[n-1].t-acc[0].t),sum=0,best=0,bestK=0,i,k,ax;
+  for(i=0;i<n;i++)for(ax=0;ax<3;ax++)sum+=acc[i].v[ax]*acc[i].v[ax];
+  motionRms=Math.sqrt(sum/n);
+  for(k=2;k<n/2;k++){
+    var p=0;
+    for(ax=0;ax<3;ax++){
+      var re=0,im2=0;
+      for(i=0;i<n;i++){var w=2*Math.PI*k*i/n;re+=acc[i].v[ax]*Math.cos(w);im2+=acc[i].v[ax]*Math.sin(w)}
+      p+=re*re+im2*im2;
+    }
+    if(p>best){best=p;bestK=k}
+  }
+  motionHz=motionRms>0.05?bestK*rate/n:null;
+  var moving=motionRms>0.15,m=$('motion');
+  m.style.color=moving?'var(--am)':'var(--mu)';
+  m.textContent='Phone motion: '+motionRms.toFixed(3)+' m/s²'+(motionHz?' · '+motionHz.toFixed(1)+' Hz':'')+(moving?' — phone moving, readings unreliable':'');
+}
+
+$('natBtn').addEventListener('click',function(){
+  if(!window.AirScopeNative){say('Pro camera needs the Android app.','warn');return}
+  window.airscopePause();window.AirScopeNative.openNative();
+});
+var csvBtn=$('csvBtn');
+function stopLog(){
+  if(!csv)return;
+  var rowsOut=csv;csv=null;csvBtn.textContent='Log CSV';csvBtn.classList.remove('on');
+  if(rowsOut.length<2){say('No readings logged.','warn');return}
+  dl(new Blob([rowsOut.join('\n')+'\n'],{type:'text/csv'}),'airscope-log-'+Date.now()+'.csv');
+}
+csvBtn.addEventListener('click',function(){
+  if(csv){stopLog();return}
+  if(!running){say('Start the camera first.','bad');return}
+  csv=['time_utc,mode,width,height,fps,gain,auto_gain,threshold,zoom,camera_lock,torch,bos_reference,bos_min_conf,peak,active,signal,baseline,frame_change,motion_rms_ms2,motion_hz'];
+  csvBtn.textContent='Stop log';csvBtn.classList.add('on');say('Logging two readings per second.','good');
+});
+function logRow(){
+  var cells=[new Date().toISOString(),modeEl.value,W,H,parseInt(tagFps.textContent)||'',gain,autoGain,thr,roi?(1/roi.w).toFixed(2):1,lockedList,torchOn,bosRefEl.value,bosConfEl.value,
+    sD.textContent,sA.textContent,sS.textContent,sN.textContent,frameVar.toFixed(3),motionRms===null?'':motionRms.toFixed(4),motionHz===null?'':motionHz.toFixed(2)];
+  csv.push(cells.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(','));
+  if(csv.length>=14400){stopLog()}
+}
+
+function tick(now){
+  requestAnimationFrame(tick);
+  if(!running||!stream)return;
+  if(video.readyState<2||!video.videoWidth)return;
+  if(now-lastT<33)return;
+  lastT=now;
+  drawVideo(pctx);
+  var g=pctx.getImageData(0,0,W,H),dd=g.data,i,j;
+  for(i=0,j=0;i<N;i++,j+=4)cur[i]=dd[j]*0.299+dd[j+1]*0.587+dd[j+2]*0.114;
+  var m=modeEl.value;
+  try{
+    if(m==='thermal')doThermal();
+    else if(m==='shadow')doShadow();
+    else if(m==='bos')doBOS();
+    else if(m==='rs')doRS();
+    else if(m==='particles')doParticles();
+    else if(m==='audio')doAudio();
+    else doLive();
+  }catch(e){log('mode err: '+e.message)}
+  if(m!=='audio'){tagMode.textContent=m;tagMode.className='tag live'}
+  var diffSum=0;for(i=0;i<N;i++)diffSum+=Math.abs(cur[i]-prev[i]);
+  frameVar+=(diffSum/N-frameVar)*0.1;
+  prev.set(cur);
+  fc++;
+  if(now-lastMotion>500){lastMotion=now;analyseMotion()}
+  if(csv&&now-lastRow>=500){lastRow=now;logRow()}
+  if(now-fpsT>500){
+    tagFps.textContent=Math.round(fc*1000/(now-fpsT))+' fps';
+    fc=0;fpsT=now;
+  }
+}
+
+setRes(+resEl.value);
+if(!navigator.mediaDevices)say('No camera API — serve over https:// or localhost, not file://.','bad');
+requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
